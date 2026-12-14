@@ -1,0 +1,58 @@
+name: 새 회차 추가
+
+on:
+  workflow_dispatch:
+    inputs:
+      round:
+        description: "회차 (예: 1255)"
+        required: true
+      numbers:
+        description: "당첨번호 6개, 띄어쓰기로 구분 (예: 3 11 19 27 35 44)"
+        required: true
+      bonus:
+        description: "보너스 번호"
+        required: true
+      date:
+        description: "추첨일 YYYY-MM-DD (비우면 직전 회차 + 7일)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: draws-json
+  cancel-in-progress: false
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 스크립트 테스트
+        working-directory: scripts
+        run: python -m unittest -v test_add_draw
+
+      - name: draws.json에 추가
+        env:
+          ROUND: ${{ inputs.round }}
+          NUMBERS: ${{ inputs.numbers }}
+          BONUS: ${{ inputs.bonus }}
+          DRAW_DATE: ${{ inputs.date }}
+        run: |
+          python scripts/add_draw.py --round "$ROUND" --numbers "$NUMBERS" --bonus "$BONUS" ${DRAW_DATE:+--date "$DRAW_DATE"}
+
+      - name: 커밋하고 올리기
+        env:
+          ROUND: ${{ inputs.round }}
+        run: |
+          if git diff --quiet draws.json; then
+            echo "바뀐 것이 없어요."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add draws.json
+          git commit -m "data: ${ROUND}회 추가"
+          git push
